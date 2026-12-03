@@ -1,5 +1,5 @@
-const CACHE_NAME = "quiz-v7";
-const FILES = ["./", "index.html", "manifest.json", "icon-192.png", "icon-512.png"];
+const CACHE_NAME = "quiz-v8";
+const FILES = ["./", "index.html", "manifest.json", "icon-192.png", "icon-512.png",  "questions.js", "ranking.js" ];
 
 self.addEventListener("install", function (event) {
     self.skipWaiting();

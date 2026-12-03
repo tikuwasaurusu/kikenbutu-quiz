@@ -300,6 +300,7 @@
             font-size: 14px;
             padding: 10px;
         }
+
         .menu-footer {
             grid-template-columns: repeat(3, 1fr);
         }
@@ -329,16 +330,19 @@
             font-size: 14px;
             margin-top: 10px;
         }
+
         .bar {
             background-color: var(--gray);
             border-radius: 6px;
             height: 12px;
             overflow: hidden;
         }
+
         .bar-fill {
             background-color: var(--accent);
             height: 100%;
         }
+
         .bar-fill.pass {
             background-color: #2f9e44;
         }
@@ -350,19 +354,54 @@
             margin: 6px 0;
             font-size: 14px;
         }
+
         #choices button.correct {
             background-color: #2f9e44;
             border-color: #2f9e44;
             color: white;
             font-weight: bold;
         }
+
         #choices button.wrong {
             background-color: #e03131;
             border-color: #e03131;
             color: white;
         }
+
         #choices button.dimmed {
             opacity: 0.5;
+        }
+
+        #nickname-input {
+            width: 100%;
+            box-sizing: border-box;
+            padding: 10px;
+            font-size: 16px;
+            border: 2px solid var(--accent);
+            border-radius: 8px;
+            background-color: var(--card);
+            color: var(--text);
+        }
+
+        .rank-item {
+            display: flex;
+            justify-content: space-between;
+            background-color: var(--card);
+            border: 2px solid transparent;
+            border-radius: 8px;
+            padding: 10px 14px;
+            margin: 6px 0;
+            font-size: 16px;
+        }
+
+        .rank-item.me {
+            border-color: var(--accent);
+            font-weight: bold;
+        }
+
+        #ranking-week {
+            text-align: center;
+            color: var(--sub);
         }
     </style>
 </head>
@@ -392,6 +431,7 @@
         <section class="menu-section">
             <h2 class="menu-title">📝 本番形式</h2>
             <button id="exam-button" onclick="showExamIntro()">模擬試験(甲種・乙種)</button>
+            <button onclick="showRanking(0)">🏆 ランキング</button>
         </section>
 
         <section class="menu-section">
@@ -447,6 +487,9 @@
 
         <h3>データ</h3>
         <button id="reset-button" onclick="resetDecks()">🔄 〇問ずつの進み具合をリセット</button>
+
+        <h3>ランキング</h3>
+        <button onclick="showScreen('nickname-screen')">🏆 参加する・ニックネームを変える</button>
 
         <button onclick="backToMenu()">戻る</button>
     </div>
@@ -565,9 +608,29 @@
         <button onclick="backToMenu()">モード選択に戻る</button>
     </div>
 
+    <div id="nickname-screen">
+        <h2>🏆 ランキングに参加</h2>
+        <p>毎週の正解数でランキングを作成します。表示されるのは<b>ニックネームと正解数だけ</b>です。本名は入れないでください。</p>
+        <input id="nickname-input" maxlength="12" placeholder="ニックネーム（12文字まで）">
+        <p id="nickname-message"></p>
+        <button onclick="saveNickname()">参加する</button>
+        <button onclick="skipNickname()">あとで</button>
+    </div>
+
+    <div id="ranking-screen">
+        <h2>🏆 ランキング</h2>
+        <div class="grid-2">
+            <button onclick="showRanking(0)">今週</button>
+            <button onclick="showRanking(1)">先週</button>
+        </div>
+        <p id="ranking-week"></p>
+        <div id="ranking-list"></div>
+        <button onclick="backToMenu()">戻る</button>
+    </div>
+
     <script src="questions.js"></script>
     <script>
-       
+
         let quizzes = allQuizzes;
         let myQuizzes = [];
         const savedMine = localStorage.getItem("myQuizzes");
@@ -592,7 +655,7 @@
         let bookmarks = JSON.parse(localStorage.getItem("bookmarks") || "[]");
         let weak = JSON.parse(localStorage.getItem("weak") || "{}");
         let stats = JSON.parse(localStorage.getItem("stats") || "null") || { days: {}, subjects: {} };
-        
+
         //問題を画面に表示する
         function shuffle(array) {
             for (let i = array.length - 1; i > 0; i--) {
@@ -838,7 +901,7 @@
         }
 
         function showScreen(id) {
-            const screens = ["modes", "quiz-screen", "exam-intro", "rui-select", "add-screen", "my-list", "set-end", "settings", "stats"];
+            const screens = ["modes", "quiz-screen", "exam-intro", "rui-select", "add-screen", "my-list", "set-end", "settings", "stats", "nickname-screen"];
             for (let i = 0; i < screens.length; i++) {
                 if (screens[i] === id) {
                     document.getElementById(screens[i]).style.display = "block";
@@ -846,6 +909,88 @@
                     document.getElementById(screens[i]).style.display = "none";
                 }
             }
+        }
+        async function saveNickname() {
+            const name = document.getElementById("nickname-input").value.trim();
+            const message = document.getElementById("nickname-message");
+
+            if (name === "") {
+                message.textContent = "ニックネームを入力してください";
+                message.style.color = "red";
+                return;
+            }
+            if (!window.ranking) {
+                message.textContent = "インターネットにつながっていないため、今は参加できません。後で設定から参加できます。";
+                message.style.color = "red";
+                return;
+            }
+            message.textContent = "登録しています...";
+            message.style.color = "";
+            try {
+                await window.ranking.join(name);
+                backToMenu();
+            } catch (error) {
+                message.textContent = "登録できませんでした(" + error.message + ")";
+                message.style.color = "red";
+            }
+        }
+
+        async function showRanking(offset) {
+            showScreen("ranking-screen");
+            const box = document.getElementById("ranking-list");
+            const weekText = document.getElementById("ranking-week");
+            weekText.textContent = "";
+
+            if (!window.ranking) {
+                box.textContent = "インターネットにつながっていないため、ランキングは表示できません。";
+                return;
+            }
+
+            box.textContent = "読み込み中...";
+            try {
+                const data = await window.ranking.getRanking(offset);
+                weekText.textContent = data.week + "(月)からの一週間";
+                box.innerHTML = "";
+
+                if (!localStorage.getItem("nickname")) {
+                    const note = document.createElement("p");
+                    note.textContent = "ランキングに参加するには、設定からニックネームを登録してください";
+                    box.appendChild(note);
+                }
+
+                if (data.list.length === 0) {
+                    const empty = document.createElement("p");
+                    empty.textContent = "まだ誰も参加していません";
+                    box.appendChild(empty);
+                    return;
+                }
+
+                const medals = ["🥇", "🥈", "🥉"];
+                for (let i = 0; i < data.list.length; i++) {
+                    const r = data.list[i];
+                    const item = document.createElement("div");
+                    item.className = "rank-item";
+                    if (r.uid === data.me) {
+                        item.classList.add("me");
+                    }
+
+                    const left = document.createElement("span");
+                    left.textContent = (medals[i] || (i + 1) + "位") + " " + r.nickname;
+                    const right = document.createElement("span");
+                    right.textContent = r.correct + "問";
+
+                    item.appendChild(left);
+                    item.appendChild(right);
+                    box.appendChild(item);
+                }
+            } catch (error) {
+                box.textContent = "ランキングを取得できませんでした(" + error.message + ")";
+            }
+        }
+
+        function skipNickname() {
+            localStorage.setItem("rankingLater", "1");
+            backToMenu();
         }
         let editingIndex = -1;
 
@@ -1112,7 +1257,7 @@
             const box = document.getElementById("stat-subjects");
             box.innerHTML = "";
             for (let i = 0; i < subjects.length; i++) {
-                const s = stats.subjects[subjects[i]] || {answered: 0, correct: 0 };
+                const s = stats.subjects[subjects[i]] || { answered: 0, correct: 0 };
                 let rate = 0;
                 if (s.answered > 0) {
                     rate = Math.round(s.correct / s.answered * 100);
@@ -1141,7 +1286,7 @@
             if (history.length === 0) {
                 historyBox.textContent = "まだ受験記録はありません";
             }
-            for (let i = history.length -1; i >= 0; i--) {
+            for (let i = history.length - 1; i >= 0; i--) {
                 const h = history[i];
                 const item = document.createElement("div");
                 item.className = "history-item";
@@ -1193,7 +1338,7 @@
                 return;
             }
             setInfo = null;
-            isExam =false;
+            isExam = false;
             progressText = "２回正解するとリストから外れます";
             beginQuiz();
         }
@@ -1224,7 +1369,7 @@
 
         function updateNextButton() {
             const nextButton = document.getElementById("next-button");
-            const isLast = current === quizzes.length -1;
+            const isLast = current === quizzes.length - 1;
             const goResult = isLast && (setInfo || isExam);
 
             if (!answered) {
@@ -1232,7 +1377,7 @@
                     nextButton.textContent = "スキップして結果を見る";
                 } else {
                     nextButton.textContent = "スキップ";
-                } 
+                }
             } else if (goResult) {
                 nextButton.textContent = "結果を見る";
             } else if (isLast) {
@@ -1271,7 +1416,7 @@
             }
             updateBookmarkButton();
             updateNextButton();
-        
+
         }
         //答え合わせ
         function check(index) {
@@ -1299,6 +1444,9 @@
                 result.style.color = "green";
                 score++;
                 correctBySubject[quiz.subject]++;
+                if (window.ranking) {
+                    window.ranking.addCorrect().catch(function () { });
+                }
             } else {
                 result.textContent = "不正解...正解は「" + quiz.choices[quiz.answer] + "」です";
                 result.style.color = "red";
@@ -1336,7 +1484,12 @@
         }
         updateDarkButton();
         updateWeakButton();
-        backToMenu();
+
+        if (localStorage.getItem("nickname") || localStorage.getItem("rankingLater")) {
+            backToMenu();
+        } else {
+            showScreen("nickname-screen");
+        }
         function showExamIntro() {
             showScreen("exam-intro");
 
@@ -1416,7 +1569,7 @@
             if (wrongQuizzes.length > 0) {
                 const tetry = document.createElement("button");
                 retry.textContent = "❌ 間違えた問題を解き直す";
-                retry.onclick =retryWrongs;
+                retry.onclick = retryWrongs;
                 document.getElementById("choices").appendChild(retry);
             }
             document.getElementById("explanation").textContent = "";
@@ -1434,6 +1587,7 @@
             navigator.serviceWorker.register("sw.js");
         }
     </script>
+    <script type="module" src="ranking.js"></script>
 </body>
 
 </html>
